@@ -6,7 +6,7 @@ on:
       arquivo_zip:
         description: "Nome do arquivo ZIP na raiz do repositório"
         required: true
-        default: "arquivo.zip"
+        default: "cronicas-do-colete-marrom-publicacao (1).zip"
         type: string
 
 permissions:
