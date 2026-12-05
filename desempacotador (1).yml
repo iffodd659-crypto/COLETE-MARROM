@@ -1,0 +1,72 @@
+name: Desempacotador ZIP
+
+on:
+  workflow_dispatch:
+    inputs:
+      arquivo_zip:
+        description: "Nome do arquivo ZIP na raiz do repositório"
+        required: true
+        default: "arquivo.zip"
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  desempacotar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar repositório
+        uses: actions/checkout@v4
+
+      - name: Extrair arquivo ZIP
+        env:
+          ARQUIVO_ZIP: ${{ inputs.arquivo_zip }}
+        run: |
+          set -euo pipefail
+          if [ ! -f "$ARQUIVO_ZIP" ]; then
+            echo "Arquivo não encontrado: $ARQUIVO_ZIP"
+            exit 1
+          fi
+
+          python3 - <<'PY'
+          import os
+          import zipfile
+          from pathlib import Path, PurePosixPath
+
+          destino = Path("desempacotado").resolve()
+          destino.mkdir(parents=True, exist_ok=True)
+
+          with zipfile.ZipFile(os.environ["ARQUIVO_ZIP"]) as arquivo:
+              for item in arquivo.infolist():
+                  nome = item.filename.replace("\\\\", "/")
+                  relativo = PurePosixPath(nome)
+
+                  if relativo.is_absolute() or ".." in relativo.parts:
+                      raise SystemExit(f"Caminho inseguro no ZIP: {nome}")
+
+                  alvo = (destino / Path(*relativo.parts)).resolve()
+                  if destino not in alvo.parents and alvo != destino:
+                      raise SystemExit(f"Destino inválido: {nome}")
+
+                  if item.is_dir():
+                      alvo.mkdir(parents=True, exist_ok=True)
+                  else:
+                      alvo.parent.mkdir(parents=True, exist_ok=True)
+                      with arquivo.open(item) as origem, alvo.open("wb") as saida:
+                          saida.write(origem.read())
+
+          print("Extração concluída na pasta desempacotado/")
+          PY
+
+      - name: Salvar arquivos extraídos no GitHub
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add desempacotado/
+          if ! git diff --cached --quiet; then
+            git commit -m "Adicionar arquivos desempacotados"
+            git push
+          else
+            echo "Nenhuma alteração para salvar."
+          fi
